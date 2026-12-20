@@ -1,0 +1,6 @@
+{
+  "url": "http://camera.example:8083/",
+  "interval_seconds": 30,
+  "view": "stats",
+  "rotate": false
+}

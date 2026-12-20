@@ -1,0 +1,15 @@
+.build/
+.pio/
+dist/
+.mypy_cache/
+.ruff_cache/
+__pycache__/
+rollback/
+.env
+.env.*
+!/.env.example
+/astro.json
+/docs/*.local.md
+*.bin
+*.elf
+*.log
