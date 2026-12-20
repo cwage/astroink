@@ -1,0 +1,144 @@
+#include "Monitor.h"
+
+#include <array>
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+using namespace astro;
+namespace {
+bool config(Settings& cfg, const char* text) {
+  return readSettings(text, strlen(text), cfg);
+}
+StatResult parse(Frame& f, const char* text) {
+  return readStats(text, strlen(text), f);
+}
+
+void settings() {
+  Settings cfg;
+  assert(!cfg.url[0] && cfg.seconds == 30 && cfg.view == View::Stats && !cfg.directPng());
+  assert(config(
+      cfg,
+      R"({"url":"http://telescope.lan:8083/path///","interval_seconds":45,"view":"negative","rotate":true})"));
+  assert(!strcmp(cfg.url, "http://telescope.lan:8083/path") && cfg.view == View::Negative &&
+         cfg.seconds == 45 && cfg.rotate);
+  for (auto url : {"", "http://", "http:///", "https://camera", "http://a:b", "http://a:65536", "http://a:0",
+                   "http://a:123x", "http://a/path?x", "http://a/#token", "http://a@b/", "http://a\nGET /x",
+                   "http://a/ bad"}) {
+    assert(!setUrl(cfg, url));
+    assert(!strcmp(cfg.url, "http://telescope.lan:8083/path"));
+  }
+  for (auto text : {"", "null", "[]", "{", R"({"url":42})", R"({"url":"http://a\u0000b"})",
+                    R"({"seconds":30})", R"({"interval_seconds":9})", R"({"interval_seconds":86401})",
+                    R"({"view":"other"})", R"({"rotate":1})", R"({"interval_seconds":30.4})"}) {
+    assert(!config(cfg, text));
+    assert(cfg.seconds == 45);
+  }
+  assert(!setUrl(cfg, ("http://camera/" + std::string(160, 'z')).c_str()));
+  assert(setUrl(cfg, "http://camera.example:9091/view.png") && cfg.directPng());
+  assert(config(cfg, R"({"interval_seconds":10})"));
+  assert(!cfg.url[0]);
+  assert(config(cfg, R"({"interval_seconds":86400})"));
+}
+
+void frames() {
+  Frame frame;
+  assert(parse(frame, "{}") == StatResult::Invalid);
+  assert(parse(frame, R"({"n":0})") == StatResult::Empty);
+  assert(parse(frame, R"({"n":-1})") == StatResult::Invalid);
+  assert(
+      parse(
+          frame,
+          R"({"n":3,"name":"ngc7000_SII_60s_123.fits","taken":"18:55:33","mtime":1797729788.8417,"filter":"SII","temperature":-10,"fwhm":2.37,"exposure":60,"stars":123,"elongation":1.3})") ==
+      StatResult::Frame);
+  assert(!strcmp(frame.target, "NGC 7000") && !strcmp(frame.time, "18:55:33") && frame.seconds == 60);
+  assert(frame.milliseconds == 1797729788842ULL && frame.stars == 123 && frame.temperature == -10);
+  assert(!strcmp(frame.capture, "123"));
+  const auto previous = frame.key();
+  frame.milliseconds += 1;
+  assert(previous != frame.key());
+  assert(parse(frame, R"({"n":4,"name":"m42_12.fits","stars":null,"fwhm":null})") == StatResult::Frame);
+  assert(!strcmp(frame.capture, "12"));
+  assert(!strcmp(frame.target, "M 42") && frame.stars < 0 && frame.fwhm < 0 && !frame.time[0]);
+  assert(parse(frame, R"({"n":5,"name":"unusual\u001bproject_01.fits"})") == StatResult::Frame);
+  assert(!strcmp(frame.target, "UNUSUAL?PROJECT"));
+  assert(parse(frame, R"({"n":92,"name":"ngc7000_SII_60s_040.fits"})") == StatResult::Frame);
+  assert(!strcmp(frame.capture, "040") && frame.number == 92);
+  assert(parse(frame, R"({"n":93,"name":"test_unknown.fits"})") == StatResult::Frame);
+  assert(!*frame.capture);
+}
+
+void timing() {
+  assert(nextInterval(10, false) == 10);
+  assert(nextInterval(45, false) == 30);
+  assert(nextInterval(45, true) == 60);
+  assert(nextInterval(86400, true) == 86400);
+  assert(untilNextPoll(0, 0) == 0);
+  assert(untilNextPoll(0, 12345) == 0);
+  for (uint32_t period : {10U, 30U, 60U, 86400U}) {
+    for (const uint32_t elapsed : {0U, period * 1000 - 1, period * 1000, period * 2000 + 1, UINT32_MAX}) {
+      // A timer overrun or clock wrap must never enter the power-off path.
+      const auto delay = untilNextPoll(period, elapsed);
+      assert(delay >= 1000 && delay < period * 1000 + 1000);
+      assert((uint64_t(elapsed) + delay) % (period * 1000) == 0);
+    }
+  }
+  assert(untilNextPoll(30, 0) == 30000);
+  assert(untilNextPoll(30, 7123) == 22877);
+  assert(untilNextPoll(30, 29800) == 30200);
+  assert(untilNextPoll(30, 31234) == 28766);
+  assert(untilNextPoll(86400, 5000) == 86395000);
+
+  State state{};
+  Settings first{};
+  resume(state, first, false);
+  first.seconds = 120;
+  first.view = View::Photo;
+  remember(state, first);
+  state.hasImage = true;
+  state.key = 123;
+  Settings next{};
+  resume(state, next, true);
+  assert(next.seconds == 120 && next.view == View::Photo && state.hasImage && state.key == 123);
+  Settings other{};
+  assert(setUrl(other, "http://new-camera"));
+  resume(state, other, true);
+  assert(other.seconds == 30 && other.view == View::Stats && !state.hasImage);
+  state.hasImage = true;
+  resume(state, other, false);
+  assert(!state.hasImage);
+}
+
+void screen() {
+  const auto box = photoBox(1164, 880, View::Stats);
+  assert(box.x == 0 && box.y == 0 && box.w == 624 && box.h == 472);
+  const auto full = photoBox(1164, 880, View::Photo);
+  assert(full.w == 698 && full.h == 528 && full.x == 47 && full.y == 0);
+  std::array<uint8_t, PlaneBytes> hi{}, lo{};
+  Screen s{lo.data(), hi.data()};
+  s.pixel(0, 0, 1);
+  s.pixel(1, 0, 2);
+  s.pixel(2, 0, 3);
+  s.pixel(Width, 0, 3);
+  s.pixel(-1, 0, 3);
+  assert(lo[0] == 0xa0 && hi[0] == 0x60);
+  s.rotate = true;
+  s.pixel(0, 0, 3);
+  assert(lo.back() == 1 && hi.back() == 1);
+  menu(s, Settings{}, false);
+  notice(s, "Title", "Details", "Hint");
+  s.low = nullptr;
+  s.clear(3);
+  s.pixel(0, 0, 0);
+  assert(hi.back() == 254);
+  assert(workspaceBytes() < 66 * 1024);
+}
+}  // namespace
+int main() {
+  settings();
+  frames();
+  timing();
+  screen();
+  puts("Settings, metadata, RTC wake state, timer and display geometry passed");
+}

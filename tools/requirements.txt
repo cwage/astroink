@@ -1,0 +1,4 @@
+clang-format==18.1.8
+mypy==1.15.0
+platformio==6.1.19
+ruff==0.11.4
