@@ -1,6 +1,8 @@
 #include "Monitor.h"
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <new>
 
 namespace astro {
 namespace {
@@ -13,7 +15,14 @@ Status metadata(Transport& network, const Settings& cfg, Frame& frame) {
   Stream in{};
   if (!network.open(path, in)) return Status::Network;
   if (!in.length || in.length > MaxJson) return Status::Stats;
+#if defined(ASTRO_HEAP_WORKSPACE)
+  // A host with other work to do gets this memory back between checks.
+  const std::unique_ptr<char[]> storage(new (std::nothrow) char[MaxJson]);
+  char* const text = storage.get();
+  if (!text) return Status::Network;
+#else
   static char text[MaxJson];
+#endif
   if (!in.read(in.context, reinterpret_cast<uint8_t*>(text), in.length)) return Status::Network;
   network.close();
   switch (readStats(text, in.length, frame)) {

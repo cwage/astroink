@@ -9,7 +9,19 @@
 
 namespace astro {
 namespace {
+#if defined(ASTRO_X4PRO)
+constexpr int PictureWidth = 576, PictureHeight = 436;
+#else
 constexpr int PictureWidth = 624, PictureHeight = 472;
+#endif
+// The details view was laid out on the X3. Other panels keep its proportions.
+constexpr int Side = Width - PictureWidth, Strip = Height - PictureHeight, Row = Height / 6;
+constexpr int across(int x) {
+  return x * PictureWidth / 624;
+}
+constexpr int down(int y) {
+  return y * Height / 528;
+}
 constexpr uint8_t Ink = 0, Paper = 3;
 const auto& large = ubuntu_12_bold;
 const auto& small = ubuntu_10_regular;
@@ -65,10 +77,44 @@ void duration(char* buffer, size_t n, uint32_t seconds) {
 }
 
 void metric(Screen& s, int row, const char* title, const char* value) {
-  const int top = row * 88;
-  if (row) rect(s, PictureWidth + 18, top, Width - PictureWidth - 36, 1, Ink);
-  label(s, PictureWidth + 6, top + 25, Width - PictureWidth - 12, title, small);
-  label(s, PictureWidth + 6, top + 57, Width - PictureWidth - 12, value);
+  const int top = row * Row;
+  if (row) rect(s, PictureWidth + 18, top, Side - 36, 1, Ink);
+  label(s, PictureWidth + 6, top + Row * 25 / 88, Side - 12, title, small);
+  label(s, PictureWidth + 6, top + Row * 57 / 88, Side - 12, value);
+}
+
+constexpr int Margin = 30, ButtonHeight = 72, RowTop = 84, RowHeight = 96;
+constexpr int Bottom = Height - 100;
+constexpr Box control(Touch id) {
+  const int right = Width - Margin;
+  switch (id) {
+    case Touch::Shorter:
+      return {right - 330, RowTop + 12, 90, ButtonHeight};
+    case Touch::Longer:
+      return {right - 90, RowTop + 12, 90, ButtonHeight};
+    case Touch::PreviousView:
+      return {right - 330, RowTop + RowHeight + 12, 90, ButtonHeight};
+    case Touch::NextView:
+      return {right - 90, RowTop + RowHeight + 12, 90, ButtonHeight};
+    case Touch::Leave:
+      return {Margin, Bottom, 220, ButtonHeight};
+    case Touch::Flip:
+      return {(Width - 220) / 2, Bottom, 220, ButtonHeight};
+    case Touch::Apply:
+      return {right - 220, Bottom, 220, ButtonHeight};
+    case Touch::None:
+      break;
+  }
+  return {};
+}
+constexpr Touch Controls[] = {Touch::Shorter, Touch::Longer, Touch::PreviousView, Touch::NextView,
+                              Touch::Leave,   Touch::Flip,   Touch::Apply};
+
+void button(Screen& s, Touch id, const char* text) {
+  const Box b = control(id);
+  rect(s, b.x, b.y, b.w, b.h, Ink);
+  rect(s, b.x + 2, b.y + 2, b.w - 4, b.h - 4, Paper);
+  label(s, b.x + 4, b.y + b.h / 2, b.w - 8, text);
 }
 }  // namespace
 
@@ -87,16 +133,17 @@ Box photoBox(int width, int height, View view) {
 }
 
 void caption(Screen& screen, const Frame& frame) {
-  rect(screen, PictureWidth, 0, Width - PictureWidth, Height, Paper);
-  rect(screen, 0, PictureHeight, PictureWidth, Height - PictureHeight, Paper);
-  rect(screen, PictureWidth - 1, PictureHeight, 1, Height - PictureHeight, Ink);
+  rect(screen, PictureWidth, 0, Side, Height, Paper);
+  rect(screen, 0, PictureHeight, PictureWidth, Strip, Paper);
+  rect(screen, PictureWidth - 1, PictureHeight, 1, Strip, Ink);
   char buffer[52]{};
-  label(screen, 16, 500, 204, frame.target, large, Left);
+  const int line = PictureHeight + Strip / 2;
+  label(screen, 16, line, across(204), frame.target, large, Left);
   if (*frame.capture) {
     snprintf(buffer, sizeof(buffer), "Frame %s", frame.capture);
-    label(screen, 226, 500, 200, buffer, large);
+    label(screen, across(226), line, across(200), buffer, large);
   }
-  label(screen, 430, 500, 178, frame.time, large, Right);
+  label(screen, across(430), line, PictureWidth - 16 - across(430), frame.time, large, Right);
   if (frame.seconds > 0)
     snprintf(buffer, sizeof(buffer), "%s %g s", frame.filter, double(frame.seconds));
   else
@@ -116,19 +163,19 @@ void caption(Screen& screen, const Frame& frame) {
 
 void notice(Screen& screen, const char* title, const char* detail, const char* hint) {
   screen.clear(Paper);
-  rect(screen, 32, 34, Width - 64, 54, Ink);
-  label(screen, 52, 60, Width - 104, "X3   /   ASTROINK", bold, Left, Paper);
-  label(screen, 32, 220, Width - 64, title);
-  label(screen, 32, 275, Width - 64, detail, small);
-  rect(screen, 32, 430, Width - 64, 2, Ink);
-  label(screen, 32, 463, Width - 64, hint, small);
+  rect(screen, 32, down(34), Width - 64, 54, Ink);
+  label(screen, 52, down(34) + 26, Width - 104, ASTRO_DEVICE "   /   ASTROINK", bold, Left, Paper);
+  label(screen, 32, down(220), Width - 64, title);
+  label(screen, 32, down(275), Width - 64, detail, small);
+  rect(screen, 32, down(430), Width - 64, 2, Ink);
+  label(screen, 32, down(463), Width - 64, hint, small);
 }
 
 void menu(Screen& s, const Settings& config, bool paused) {
   s.clear(Paper);
   rect(s, 0, 0, Width, 70, Ink);
   label(s, 30, 35, Width - 60, paused ? "Paused" : "AstroInk", large, Left, Paper);
-  label(s, 30, 35, Width - 60, "X3", bold, Right, Paper);
+  label(s, 30, 35, Width - 60, ASTRO_DEVICE, bold, Right, Paper);
   label(s, 30, 114, Width - 60, config.url, small, Left);
   char interval[32];
   duration(interval, sizeof(interval), config.seconds);
@@ -142,5 +189,38 @@ void menu(Screen& s, const Settings& config, bool paused) {
   rect(s, 30, 352, Width - 60, 1, Ink);
   label(s, 30, 405, Width - 60, "OK    Apply and fetch now", large, Left);
   label(s, 30, 464, Width - 60, "Back    Pause until the next Power press", small, Left);
+}
+
+void touchMenu(Screen& s, const Settings& config) {
+  s.clear(Paper);
+  rect(s, 0, 0, Width, 64, Ink);
+  label(s, Margin, 32, Width - 2 * Margin, "AstroInk", large, Left, Paper);
+  label(s, Margin, 32, Width - 2 * Margin, ASTRO_DEVICE, bold, Right, Paper);
+  char interval[32];
+  duration(interval, sizeof(interval), config.seconds);
+  for (int i = 0; i < 2; ++i) {
+    const int top = RowTop + i * RowHeight;
+    const Box less = control(i ? Touch::PreviousView : Touch::Shorter);
+    if (i) rect(s, Margin, top, Width - 2 * Margin, 1, Ink);
+    label(s, Margin, top + RowHeight / 2, less.x - 2 * Margin, i ? "View" : "Check every", large, Left);
+    button(s, i ? Touch::PreviousView : Touch::Shorter, i ? "<" : "-");
+    label(s, less.x + less.w + 4, top + RowHeight / 2, 142, i ? viewName(config.view) : interval);
+    button(s, i ? Touch::NextView : Touch::Longer, i ? ">" : "+");
+  }
+  rect(s, Margin, RowTop + 2 * RowHeight, Width - 2 * Margin, 1, Ink);
+  label(s, Margin, (RowTop + 2 * RowHeight + Bottom) / 2, Width - 2 * Margin, config.url, small, Left);
+  button(s, Touch::Leave, "Exit");
+  button(s, Touch::Flip, "Flip display");
+  button(s, Touch::Apply, "Show picture");
+}
+
+Touch touchAt(int x, int y) {
+  // A finger is wider than the outline. The slack never reaches a neighbour.
+  constexpr int Slack = 12;
+  for (const Touch id : Controls) {
+    const Box b = control(id);
+    if (x >= b.x - Slack && x < b.x + b.w + Slack && y >= b.y - Slack && y < b.y + b.h + Slack) return id;
+  }
+  return Touch::None;
 }
 }  // namespace astro

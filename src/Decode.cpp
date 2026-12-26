@@ -30,7 +30,12 @@ struct Workspace {
   uint8_t peak[Width];
   int16_t error[2][Width + 2];
 };
+#if defined(ASTRO_HEAP_WORKSPACE)
+Workspace* lent = nullptr;
+#define work (*lent)
+#else
 Workspace work;
+#endif
 
 class Decoder {
   Stream source;
@@ -217,10 +222,18 @@ class Decoder {
 }  // namespace
 
 Decode decode(Stream stream, Screen& screen, View view, uint32_t& fileKey) {
+#if defined(ASTRO_HEAP_WORKSPACE)
+  if (!lent) return Decode::ReadFailure;
+#endif
   return Decoder(stream, screen, view).run(fileKey);
 }
+#if defined(ASTRO_HEAP_WORKSPACE)
+void useWorkspace(void* storage) {
+  lent = static_cast<Workspace*>(storage);
+}
+#endif
 size_t workspaceBytes() {
-  return sizeof(work);
+  return sizeof(Workspace);
 }
 const char* decodeName(Decode result) {
   switch (result) {
