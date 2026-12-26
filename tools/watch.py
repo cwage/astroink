@@ -1,4 +1,4 @@
-"""Watch the X3 across USB reconnects on Linux, without sending serial commands."""
+"""Watch an X3 or X4 Pro across USB reconnects on Linux, without sending serial commands."""
 
 import argparse
 import os
@@ -34,6 +34,12 @@ def status(line: bytes) -> str | None:
     # contain only counters, fixed descriptions and no network profile values.
     if re.fullmatch(rb"ASTRO [A-Za-z0-9 =./_-]{1,95}", line):
         return line.decode("ascii")
+    # The X4 Pro screen logs through CrossPoint as "[ms] [INF] [AST] text".
+    hosted = re.fullmatch(
+        rb"\[\d+\] \[(?:INF|ERR)\] \[AST\] ([A-Za-z0-9 =./_-]{1,95})", line
+    )
+    if hosted:
+        return "ASTRO " + hosted[1].decode("ascii")
     for prefix in (
         b"ESP-ROM:",
         b"Guru Meditation",
@@ -65,6 +71,7 @@ def listen(port: Path, deadline: float) -> None:
         termios.tcsetattr(fd, termios.TCSANOW, attrs)
         report(f"Listening on {port}")
         tail = b""
+        alive = False
         while time.monotonic() < deadline:
             if not select([fd], [], [], 0.2)[0]:
                 continue
@@ -77,16 +84,23 @@ def listen(port: Path, deadline: float) -> None:
             lines = (tail + chunk).split(b"\n")
             tail = lines.pop()[-256:]
             for line in lines:
-                msg = status(line.strip(b"\0\r "))
+                line = line.strip(b"\0\r ")
+                msg = status(line)
                 if msg is not None:
                     report(msg)
+                elif not alive and re.match(rb"\[\d+\] \[[A-Z]{3}\] \[[A-Z]+\] ", line):
+                    # Proof of life from CrossPoint, without repeating what it said.
+                    alive = True
+                    report("Reader log is running")
     finally:
         os.close(fd)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("serial", help="The X3's USB serial number, including colons")
+    parser.add_argument(
+        "serial", help="The reader's USB serial number, including colons"
+    )
     parser.add_argument("--seconds", type=int, default=110)
     args = parser.parse_args()
     if not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", args.serial):

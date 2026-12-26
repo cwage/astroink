@@ -27,13 +27,18 @@ bool save(const char* path) {
 }  // namespace
 int main(int argc, char** argv) {
   if (argc != 5) {
-    fprintf(stderr, "usage: preview stats.json image.png stats|photo|negative|menu|error output.pgm\n");
+    fprintf(stderr, "usage: preview stats.json image.png stats|photo|negative|menu|touch|error output.pgm\n");
     return 2;
   }
   Settings cfg;
   if (!strcmp(argv[3], "menu")) {
     setUrl(cfg, "http://camera.example:8083");
     menu(screen, cfg, false);
+    return !save(argv[4]);
+  }
+  if (!strcmp(argv[3], "touch")) {
+    setUrl(cfg, "http://camera.example:8083");
+    touchMenu(screen, cfg);
     return !save(argv[4]);
   }
   if (!strcmp(argv[3], "error")) {

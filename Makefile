@@ -29,6 +29,11 @@ firmware: deps
 	PATH="$(TOOLS):$$PATH" $(TOOLS)/pio run -e x3 -j4
 	$(TOOLS)/python tools/package.py
 
+# CrossPoint 2.1.0 for the X4 Pro with the AstroInk screen. Builds only.
+.PHONY: reader
+reader: .build/tools/.stamp
+	PATH="$(TOOLS):$$PATH" $(TOOLS)/python tools/build_reader.py
+
 INC := -Isrc -isystem $(VENDOR)/ArduinoJson/src -isystem $(VENDOR)/crosspoint/lib/EpdFont -isystem $(VENDOR)/crosspoint/lib/miniz/src
 COMMON := src/Feed.cpp src/Display.cpp src/Decode.cpp
 HOST := -std=c++17 -Wall -Wextra -Wpedantic -Werror -O2 -g $(INC)
@@ -57,12 +62,18 @@ live: $(OUT)/session
 $(OUT)/unit: tests/Unit.cpp $(COMMON) src/Monitor.cpp src/Monitor.h src/Astro.h $(OUT)/inflater.o
 	$(CXX) $(HOST) $(EXTRA) $(COMMON) src/Monitor.cpp $< $(OUT)/inflater.o -o $@
 
-.PHONY: test sanitize lint
-test: $(OUT)/unit $(OUT)/session $(OUT)/preview
+.PHONY: test panel sanitize lint
+panel: $(OUT)/unit $(OUT)/session $(OUT)/preview
 	$(OUT)/unit
 	python3 tests/test_session.py $(OUT)/session
+
+# The second pass repeats the panel checks at the X4 Pro's size.
+PRO := -DASTRO_X4PRO
+test: panel
+	$(MAKE) panel OUT=$(OUT)/x4pro EXTRA="$(EXTRA) $(PRO)"
 	python3 tests/test_slots.py
 	python3 tests/test_camera.py
+	python3 tests/test_reader.py
 
 CONTAINER := astroink-test:trixie
 RUN := docker run --rm --network none --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/work" $(CONTAINER)
@@ -82,9 +93,15 @@ lint: deps
 	$(TOOLS)/ruff format --check tests tools
 	$(TOOLS)/ruff check tests tools
 	$(TOOLS)/mypy --strict --cache-dir=.build/mypy tests tools
-	$(TOOLS)/clang-format --dry-run --Werror src/*.h src/*.cpp src/*.c tests/*.cpp
+	$(TOOLS)/clang-format --dry-run --Werror src/*.h src/*.cpp src/*.c tests/*.cpp reader/*.h reader/*.cpp
 	$(CXX) $(HOST) -fsyntax-only $(COMMON) src/Monitor.cpp tests/*.cpp
+	$(CXX) $(HOST) $(PRO) -DASTRO_HEAP_WORKSPACE -fsyntax-only $(COMMON) src/Monitor.cpp tests/Unit.cpp
 	$(CC) -std=c11 -Wall -Wextra -Werror $(INC) -fsyntax-only src/Inflater.c
+
+.PHONY: preview-x4pro
+preview-x4pro:
+	$(MAKE) $(OUT)/x4pro/preview OUT=$(OUT)/x4pro EXTRA="$(EXTRA) $(PRO)"
+	for view in stats photo negative touch error; do $(OUT)/x4pro/preview .build/samples/live.json .build/samples/live.png $$view .build/x4pro-$$view.pgm || exit 1; done
 
 .PHONY: previews
 previews: preview

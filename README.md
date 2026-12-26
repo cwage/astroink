@@ -4,6 +4,8 @@ Watch the latest exposure from your telescope on the **Xteink X3** e-reader. Eve
 
 AstroInk is standalone ESP32-C3 firmware. It uses the Wi-Fi profile that [CrossPoint](https://github.com/crosspoint-reader/crosspoint-reader) saved on the microSD card. It talks directly to the image server over 2.4 GHz Wi-Fi.
 
+On the **Xteink X4 Pro** the same code runs as [one screen inside CrossPoint](#x4-pro-a-screen-inside-crosspoint), so the reader stays a reader. That version shows new exposures only while the screen is open.
+
 ## Pick a source
 
 | What you have | Example URL | What you see |
@@ -41,6 +43,44 @@ Use a trusted LAN. The image service uses plain HTTP. Use a URL of at most 159 A
 - **OK** or **Power** applies the changes and fetches a new image. After 30 seconds with no input the previous settings resume. Button settings survive scheduled deep sleep in RTC memory. A cold boot or a change in card settings resets them.
 - **Back** in settings pauses checks. **Power** resumes.
 - For USB maintenance, hold **Back** while waking with **Power** or while resetting. Release Back when the maintenance screen appears. The reader stays awake with Wi-Fi off for ten minutes. **OK** resumes earlier. This keeps the serial interface available for recovery. It does not mount the card as a USB disk.
+
+## X4 Pro: a screen inside CrossPoint
+
+The X4 Pro build is CrossPoint 2.1.0 with one more entry, **File Transfer → AstroInk**. Books, settings and sleep work as before. Nothing changes until you open the entry.
+
+1. Save a Wi-Fi network in CrossPoint.
+2. Optional: put `astro.json` in the root of the card, the same file as for the X3. **File Transfer** and **USB Drive** can copy it without removing the card. Without the file, the build's default address is used.
+3. Open **File Transfer → AstroInk** and turn the reader on its side. It joins the last Wi-Fi network, or opens CrossPoint's network list if that fails, and shows each new exposure in four gray tones at 800 × 480.
+
+| Touch or key | What it does |
+| --- | --- |
+| Tap the picture | Opens settings |
+| **-** / **+** | Shorter or longer check interval |
+| **<** / **>** | Details, Photo only or Negative |
+| **Flip display** | Turns the picture 180 degrees for the other landscape hold |
+| **Show picture** | Applies the changes and fetches a frame |
+| **Exit**, or Home from the picture | Turns Wi-Fi off and returns to CrossPoint |
+| Home in settings, or 30 seconds without a tap | Drops the changes and returns to the picture |
+
+Changes made on the screen last until you leave. Set `rotate`, `view` and `interval_seconds` in `astro.json` to keep them.
+
+It has run on one X4 Pro with the UC8179 panel. Battery use and the other panel types are unmeasured.
+
+**What differs from the X3**
+
+- **It only runs while it is open.** CrossPoint has no timed wake, so there is no check while the reader sleeps. The screen holds off auto-sleep and keeps Wi-Fi on, which uses far more battery than the X3's 30-second naps. Leave it on a charger for a whole session.
+- Pressing Power sleeps the reader as usual and ends the session. Open the entry again after waking.
+- A check that fails leaves the last picture in place, as on the X3. Look at the time in the strip.
+
+Build the image from the repository root. The first run downloads the pinned CrossPoint, FreeInk SDK, JPEGDEC and AnimatedGIF sources, checks their digests, and then lets PlatformIO fetch CrossPoint's own toolchain and libraries. Allow several GiB under `.build/`.
+
+```sh
+make reader
+```
+
+The result is `dist/crosspoint-2.1.0-astroink-x4pro.bin` with its SHA-256 beside it. `ASTRO_URL` and `.env` set the default address [as for the X3](#local-builds), and the same warning applies to sharing a build that has one. The image is an application only, sized for CrossPoint's stock 0x640000-byte slot. **Back up the reader's flash and identify the selected slot before writing anything.** The X3 and X4 Pro can report the same USB IDs.
+
+[reader/AstroActivity.cpp](reader/AstroActivity.cpp) is the screen. [tools/reader.py](tools/reader.py) adds its menu row, so a build that already adds other screens to CrossPoint 2.1.0 can call the same edits after its own.
 
 ## Reading the screen
 
@@ -123,7 +163,7 @@ make previews
 
 ## Installation and return to CrossPoint
 
-**This application targets the X3 only.** The installation artifact is `dist/astroink-x3.bin`. Its SHA-256 is beside it. Do not flash the generated bootloader, partition table or factory image onto the reader.
+**The standalone application targets the X3 only.** The installation artifact is `dist/astroink-x3.bin`. Its SHA-256 is beside it. Do not flash the generated bootloader, partition table or factory image onto the reader.
 
 Before installing, verify the device and its actual partition layout, identify the selected OTA slot and make a restorable backup of the reader firmware and boot records. Hardcoded offsets can overwrite the wrong application. The X3 and X4 Pro can report the same USB IDs.
 

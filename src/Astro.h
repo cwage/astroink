@@ -2,8 +2,19 @@
 #include <cstddef>
 #include <cstdint>
 
+// One build draws for one panel. The X4 Pro is held sideways and has touch.
+#if defined(ASTRO_X4PRO)
+#define ASTRO_DEVICE "X4 PRO"
+#define ASTRO_WIDTH 800
+#define ASTRO_HEIGHT 480
+#else
+#define ASTRO_DEVICE "X3"
+#define ASTRO_WIDTH 792
+#define ASTRO_HEIGHT 528
+#endif
+
 namespace astro {
-constexpr int Width = 792, Height = 528, Stride = Width / 8;
+constexpr int Width = ASTRO_WIDTH, Height = ASTRO_HEIGHT, Stride = Width / 8;
 constexpr size_t PlaneBytes = Stride * Height;
 constexpr size_t MaxJson = 4096, MaxPng = 4096 * 1024;
 constexpr uint32_t MinSeconds = 10, MaxSeconds = 86400;
@@ -68,6 +79,11 @@ void caption(Screen& screen, const Frame& frame);
 void notice(Screen& screen, const char* title, const char* detail, const char* hint);
 void menu(Screen& screen, const Settings& config, bool paused);
 
+// Settings for a touch panel. Taps use the same unrotated coordinates as pixel().
+enum class Touch : uint8_t { None, Shorter, Longer, PreviousView, NextView, Flip, Leave, Apply };
+void touchMenu(Screen& screen, const Settings& config);
+Touch touchAt(int x, int y);
+
 using Read = bool (*)(void* context, uint8_t* data, size_t bytes);
 struct Stream {
   void* context;
@@ -79,4 +95,9 @@ const char* decodeName(Decode result);
 // Uses one fixed workspace. Only publish the framebuffer after Decode::Ok.
 Decode decode(Stream stream, Screen& screen, View view, uint32_t& fileKey);
 size_t workspaceBytes();
+#if defined(ASTRO_HEAP_WORKSPACE)
+// The host lends workspaceBytes() of memory aligned for any type, or null to
+// take it back. decode() reports a read failure while there is none.
+void useWorkspace(void* storage);
+#endif
 }  // namespace astro

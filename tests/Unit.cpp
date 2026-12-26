@@ -1,5 +1,6 @@
 #include "Monitor.h"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdio>
@@ -114,11 +115,56 @@ void timing() {
   assert(!state.hasImage);
 }
 
+// Every control answers to its own outline and to nothing a finger width away.
+void touch(Screen& s) {
+  constexpr Touch all[] = {Touch::Shorter, Touch::Longer, Touch::PreviousView, Touch::NextView,
+                           Touch::Leave,   Touch::Flip,   Touch::Apply};
+  s.rotate = false;
+  touchMenu(s, Settings{});
+  int found[8]{};
+  int left[8], right[8], top[8], bottom[8];
+  for (int i = 0; i < 8; ++i) left[i] = top[i] = 1 << 20, right[i] = bottom[i] = -1;
+  for (int y = -20; y < Height + 20; ++y) {
+    for (int x = -20; x < Width + 20; ++x) {
+      const int id = int(touchAt(x, y));
+      assert(id >= 0 && id < 8);
+      ++found[id];
+      left[id] = std::min(left[id], x), right[id] = std::max(right[id], x);
+      top[id] = std::min(top[id], y), bottom[id] = std::max(bottom[id], y);
+    }
+  }
+  for (const Touch id : all) {
+    const int i = int(id);
+    // One solid rectangle each, inside the panel and at least a fingertip in size.
+    assert(found[i] == (right[i] - left[i] + 1) * (bottom[i] - top[i] + 1));
+    assert(left[i] >= 0 && top[i] >= 0 && right[i] < Width && bottom[i] < Height);
+    assert(right[i] - left[i] >= 90 && bottom[i] - top[i] >= 72);
+    // The outline is drawn in ink where the middle of the target says it is.
+    const int x = (left[i] + right[i]) / 2;
+    bool ink = false;
+    for (int y = top[i]; y <= bottom[i]; ++y) {
+      const size_t pos = size_t(y) * Stride + x / 8;
+      if (!(s.high[pos] & (0x80 >> (x % 8)))) ink = true;
+    }
+    assert(ink);
+  }
+  // The address line between the rows and the buttons is not a control.
+  assert(touchAt(Width / 2, Height - 130) == Touch::None && touchAt(10, 10) == Touch::None);
+  s.rotate = true;
+}
+
 void screen() {
   const auto box = photoBox(1164, 880, View::Stats);
-  assert(box.x == 0 && box.y == 0 && box.w == 624 && box.h == 472);
   const auto full = photoBox(1164, 880, View::Photo);
+#if defined(ASTRO_X4PRO)
+  assert(Width == 800 && Height == 480);
+  assert(box.x == 0 && box.y == 0 && box.w == 576 && box.h == 435);
+  assert(full.w == 635 && full.h == 480 && full.x == 82 && full.y == 0);
+#else
+  assert(Width == 792 && Height == 528);
+  assert(box.x == 0 && box.y == 0 && box.w == 624 && box.h == 472);
   assert(full.w == 698 && full.h == 528 && full.x == 47 && full.y == 0);
+#endif
   std::array<uint8_t, PlaneBytes> hi{}, lo{};
   Screen s{lo.data(), hi.data()};
   s.pixel(0, 0, 1);
@@ -132,6 +178,7 @@ void screen() {
   assert(lo.back() == 1 && hi.back() == 1);
   menu(s, Settings{}, false);
   notice(s, "Title", "Details", "Hint");
+  touch(s);
   s.low = nullptr;
   s.clear(3);
   s.pixel(0, 0, 0);
