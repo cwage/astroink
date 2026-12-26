@@ -67,6 +67,10 @@ void frames() {
   assert(!strcmp(frame.capture, "040") && frame.number == 92);
   assert(parse(frame, R"({"n":93,"name":"test_unknown.fits"})") == StatResult::Frame);
   assert(!*frame.capture);
+  assert(parse(frame, R"({"n":94,"name":"ngc_7000/ngc7000_Ha_60s_077.fits"})") == StatResult::Frame);
+  assert(!strcmp(frame.target, "NGC 7000") && !strcmp(frame.capture, "077"));
+  assert(parse(frame, R"({"n":95,"name":"night_2/"})") == StatResult::Frame);
+  assert(!strcmp(frame.target, "LIVE VIEW") && !*frame.capture);
 }
 
 void timing() {

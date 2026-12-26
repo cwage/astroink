@@ -29,8 +29,11 @@ float value(JsonVariantConst field, float fallback, float minimum, float maximum
 }
 
 void title(Frame& frame) {
-  // Capture names typically look like ngc7000_SII_60s_040.fits.
-  const char* suffix = strrchr(frame.name, '_');
+  // Capture names typically look like ngc7000_SII_60s_040.fits. The feed may
+  // put the file inside a folder for its target.
+  const char* folder = strrchr(frame.name, '/');
+  const char* file = folder ? folder + 1 : frame.name;
+  const char* suffix = strrchr(file, '_');
   if (suffix) {
     const char* p = ++suffix;
     while (*p >= '0' && *p <= '9') ++p;
@@ -43,7 +46,7 @@ void title(Frame& frame) {
   }
   char base[29]{};
   size_t n = 0;
-  for (const char* s = frame.name; *s && *s != '_' && *s != '.' && n + 1 < sizeof(base); ++s) {
+  for (const char* s = file; *s && *s != '_' && *s != '.' && n + 1 < sizeof(base); ++s) {
     const char ch = *s;
     base[n++] = ch >= 'a' && ch <= 'z' ? char(ch - 'a' + 'A') : ch;
   }
