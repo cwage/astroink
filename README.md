@@ -64,6 +64,8 @@ The X4 Pro build is CrossPoint 2.1.0 with one more entry, **File Transfer → As
 
 Changes made on the screen last until you leave. Set `rotate`, `view` and `interval_seconds` in `astro.json` to keep them.
 
+The reader's own battery level is on every screen: a **Battery** row under the capture details, a small figure in the bottom right corner of the Photo and Negative views, and the settings header. It is read when a new exposure is drawn. With no new exposure it is redrawn only after the level has moved five points, because each redraw flashes the whole panel.
+
 It has run on one X4 Pro with the UC8179 panel. Battery use and the other panel types are unmeasured.
 
 **What differs from the X3**

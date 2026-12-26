@@ -30,6 +30,7 @@ class AstroActivity final : public Activity {
   struct View {
     Page page = Page::Notice;
     bool flipped = false;
+    int battery = -1;
     astro::Settings menu{};
     const char* title = "";
     const char* hint = "";
@@ -43,6 +44,9 @@ class AstroActivity final : public Activity {
   GfxRenderer::Orientation previous_ = GfxRenderer::Portrait;
   bool dirty_ = true, fatal_ = false, leaving_ = false, joining_ = false, ready_ = false;
   uint32_t joinStarted_ = 0, nextPoll_ = 0, touched_ = 0, lastBack_ = 0, generation_ = 0;
+  // The charge written on the picture now showing, and when it was last compared.
+  int drawnBattery_ = -1;
+  uint32_t batteryChecked_ = 0;
 
   // Changed only with the render lock held.
   View paint_;
@@ -56,6 +60,7 @@ class AstroActivity final : public Activity {
   astro::State jobState_{};
   astro::Result result_{astro::Status::Network};
   bool jobGray_ = false;
+  int jobBattery_ = -1;
   uint32_t jobStarted_ = 0, jobGeneration_ = 0;
 
   std::atomic<Job> job_{Job::Idle};
@@ -75,6 +80,7 @@ class AstroActivity final : public Activity {
   void join(uint32_t now);
   void collect(uint32_t now);
   void schedule(uint32_t now);
+  void refreshBattery(uint32_t now);
   void tap(int x, int y, uint32_t now);
   void apply(uint32_t now);
   void closeMenu(uint32_t now);

@@ -9,13 +9,14 @@
 
 namespace astro {
 namespace {
+// The X4 Pro keeps a seventh row for its battery. It drains much faster there.
 #if defined(ASTRO_X4PRO)
-constexpr int PictureWidth = 576, PictureHeight = 436;
+constexpr int PictureWidth = 576, PictureHeight = 436, Rows = 7;
 #else
-constexpr int PictureWidth = 624, PictureHeight = 472;
+constexpr int PictureWidth = 624, PictureHeight = 472, Rows = 6;
 #endif
 // The details view was laid out on the X3. Other panels keep its proportions.
-constexpr int Side = Width - PictureWidth, Strip = Height - PictureHeight, Row = Height / 6;
+constexpr int Side = Width - PictureWidth, Strip = Height - PictureHeight, Row = Height / Rows;
 constexpr int across(int x) {
   return x * PictureWidth / 624;
 }
@@ -161,6 +162,23 @@ void caption(Screen& screen, const Frame& frame) {
   metric(screen, 5, "Sky median", frame.sky >= 0 ? buffer : "-");
 }
 
+void battery(Screen& screen, View view, int percent) {
+  char text[8] = "-";
+  if (percent >= 0) snprintf(text, sizeof(text), "%d%%", std::min(percent, 100));
+  if (view == View::Stats) {
+    if (Rows < 7) return;
+    const int top = 6 * Row;
+    rect(screen, PictureWidth, top + 1, Side, Height - top - 1, Paper);
+    metric(screen, 6, "Battery", text);
+    return;
+  }
+  if (percent < 0) return;
+  // A corner badge on the picture's own ground: black, or white in a negative.
+  const uint8_t ground = view == View::Negative ? Paper : Ink;
+  rect(screen, Width - 64, Height - 30, 64, 30, ground);
+  label(screen, Width - 60, Height - 15, 56, text, bold, Center, ground == Ink ? Paper : Ink);
+}
+
 void notice(Screen& screen, const char* title, const char* detail, const char* hint) {
   screen.clear(Paper);
   rect(screen, 32, down(34), Width - 64, 54, Ink);
@@ -191,11 +209,16 @@ void menu(Screen& s, const Settings& config, bool paused) {
   label(s, 30, 464, Width - 60, "Back    Pause until the next Power press", small, Left);
 }
 
-void touchMenu(Screen& s, const Settings& config) {
+void touchMenu(Screen& s, const Settings& config, int battery) {
   s.clear(Paper);
   rect(s, 0, 0, Width, 64, Ink);
   label(s, Margin, 32, Width - 2 * Margin, "AstroInk", large, Left, Paper);
-  label(s, Margin, 32, Width - 2 * Margin, ASTRO_DEVICE, bold, Right, Paper);
+  char device[40];
+  if (battery >= 0)
+    snprintf(device, sizeof(device), ASTRO_DEVICE "     Battery %d%%", std::min(battery, 100));
+  else
+    snprintf(device, sizeof(device), ASTRO_DEVICE);
+  label(s, Margin, 32, Width - 2 * Margin, device, bold, Right, Paper);
   char interval[32];
   duration(interval, sizeof(interval), config.seconds);
   for (int i = 0; i < 2; ++i) {

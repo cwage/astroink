@@ -36,7 +36,7 @@ Status metadata(Transport& network, const Settings& cfg, Frame& frame) {
   return Status::Stats;
 }
 
-Result fetch(Transport& network, const Settings& cfg, const State& state, Screen& screen) {
+Result fetch(Transport& network, const Settings& cfg, const State& state, Screen& screen, int charge) {
   const bool png = cfg.directPng();
   Frame frame;
   if (!png) {
@@ -61,6 +61,7 @@ Result fetch(Transport& network, const Settings& cfg, const State& state, Screen
     if (result != Decode::Ok) return {Status::Image, 0, frame.number, result};
     if (png) {
       if (state.hasImage && digest == state.key) return {Status::Unchanged, digest, 0};
+      battery(screen, view, charge);
       return {Status::New, digest, 0};
     }
     Frame check;
@@ -71,6 +72,7 @@ Result fetch(Transport& network, const Settings& cfg, const State& state, Screen
       continue;
     }
     if (view == View::Stats) caption(screen, frame);
+    battery(screen, view, charge);
     return {Status::New, frame.key(), frame.number};
   }
   return {Status::Changed};
@@ -97,8 +99,8 @@ void remember(State& state, const Settings& cfg) {
   state.interval = cfg.seconds;
 }
 
-Result poll(Transport& network, const Settings& cfg, const State& state, Screen& screen) {
-  const Result r = fetch(network, cfg, state, screen);
+Result poll(Transport& network, const Settings& cfg, const State& state, Screen& screen, int battery) {
+  const Result r = fetch(network, cfg, state, screen, battery);
   network.close();
   return r;
 }
