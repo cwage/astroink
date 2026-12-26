@@ -35,6 +35,7 @@ struct Result {
   Decode image = Decode::Ok;
 };
 
-Result poll(Transport& network, const Settings& cfg, const State& state, Screen& screen);
+// battery is the reader's charge in percent for the picture, or negative for none.
+Result poll(Transport& network, const Settings& cfg, const State& state, Screen& screen, int battery = -1);
 const char* describe(const Result& result);
 }  // namespace astro

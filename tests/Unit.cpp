@@ -186,10 +186,68 @@ void screen() {
   assert(workspaceBytes() < 66 * 1024);
 }
 }  // namespace
+// The battery readout stays inside its own corner or row on every view.
+void charge() {
+  struct Area {
+    int x, y;
+  };
+  for (const View view : {View::Stats, View::Photo, View::Negative}) {
+    // Where the readout may draw. The X3's details view has no row for it.
+#if defined(ASTRO_X4PRO)
+    const Area area = view == View::Stats ? Area{576, 408} : Area{Width - 64, Height - 30};
+    const bool shown = true;
+#else
+    const Area area{Width - 64, Height - 30};
+    const bool shown = view != View::Stats;
+#endif
+    std::array<uint8_t, PlaneBytes> lo, hi, lo2, hi2;
+    const auto draw = [&](std::array<uint8_t, PlaneBytes>& low, std::array<uint8_t, PlaneBytes>& high,
+                          int percent, bool tones) {
+      low.fill(0x5a);
+      high.fill(0xa5);
+      Screen s{tones ? low.data() : nullptr, high.data()};
+      battery(s, view, percent);
+    };
+    for (const bool tones : {true, false}) {
+      draw(lo, hi, 87, tones);
+      bool changed = false;
+      for (int y = 0; y < Height; ++y) {
+        for (int x = 0; x < Width; ++x) {
+          const size_t pos = size_t(y) * Stride + x / 8;
+          const uint8_t bit = 0x80 >> (x % 8);
+          const bool same = (hi[pos] & bit) == (0xa5 & bit) && (lo[pos] & bit) == (0x5a & bit);
+          if (!same) {
+            assert(shown && x >= area.x && y >= area.y);
+            changed = true;
+          }
+        }
+      }
+      assert(changed == shown);
+      if (!tones) assert(lo[0] == 0x5a && lo.back() == 0x5a);
+      // A different level draws different digits. Anything past full reads as full.
+      draw(lo2, hi2, 12, tones);
+      assert((hi2 != hi) == shown);
+      draw(lo, hi, 100, tones);
+      draw(lo2, hi2, 250, tones);
+      assert(hi2 == hi && lo2 == lo);
+      // No reading leaves a picture alone. The details row shows a dash instead.
+      draw(lo, hi, -1, tones);
+      lo2.fill(0x5a);
+      hi2.fill(0xa5);
+#if defined(ASTRO_X4PRO)
+      assert((hi == hi2) == (view != View::Stats));
+#else
+      assert(hi == hi2 && lo == lo2);
+#endif
+    }
+  }
+}
+
 int main() {
   settings();
   frames();
   timing();
   screen();
+  charge();
   puts("Settings, metadata, RTC wake state, timer and display geometry passed");
 }

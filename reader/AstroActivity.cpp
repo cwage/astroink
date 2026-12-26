@@ -2,6 +2,7 @@
 
 #include <AstroDefault.h>
 #include <HTTPClient.h>
+#include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <Logging.h>
 #include <WiFi.h>
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -23,6 +25,14 @@ constexpr char ConfigPath[] = "/astro.json";
 constexpr char TapHint[] = "Tap for settings     /     Home to leave";
 constexpr char LeaveHint[] = "Home to leave";
 constexpr uint32_t JoinLimitMs = 12000, MenuIdleMs = 30000, RetryMs = 2000;
+// Without a new exposure the picture is repainted only for a real change in
+// charge. Every repaint is a full flash of the panel.
+constexpr uint32_t BatteryCheckMs = 60000;
+constexpr int BatteryStep = 5;
+
+int charge() {
+  return int(powerManager.getBatteryPercentage());
+}
 // The margin left is logged after every check. HTTPClient and lwIP use most of it.
 constexpr uint32_t WorkerStackBytes = 16 * 1024;
 
@@ -95,7 +105,7 @@ void AstroActivity::work() {
       const WifiPowerSaveGuard radio;
       Camera camera(stop_);
       Screen screen{jobGray_ ? target_[0] : nullptr, target_[1], jobCfg_.rotate};
-      result_ = poll(camera, jobCfg_, jobState_, screen);
+      result_ = poll(camera, jobCfg_, jobState_, screen, jobBattery_);
     }
     job_.store(Job::Finished);
   }
@@ -268,6 +278,7 @@ void AstroActivity::schedule(uint32_t now) {
   }
   jobCfg_ = cfg_;
   jobState_ = state_;
+  jobBattery_ = charge();
   jobGeneration_ = generation_;
   jobStarted_ = now;
   job_.store(Job::Running);
@@ -295,6 +306,8 @@ void AstroActivity::collect(uint32_t now) {
   if (result_.status == Status::New) {
     state_.hasImage = true;
     state_.key = result_.key;
+    drawnBattery_ = jobBattery_;
+    batteryChecked_ = now;
     if (ui_.page != Page::Settings) {
       ui_.page = Page::Picture;
       dirty_ = true;
@@ -303,6 +316,20 @@ void AstroActivity::collect(uint32_t now) {
     // With a picture on screen a failed check is silent, as on the X3.
     notice("Waiting for an image", describe(result_), TapHint);
   }
+}
+
+void AstroActivity::refreshBattery(uint32_t now) {
+  if (ui_.page != Page::Picture || now - batteryChecked_ < BatteryCheckMs) return;
+  batteryChecked_ = now;
+  const int level = charge();
+  if (std::abs(level - drawnBattery_) < BatteryStep) return;
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock()) return;
+  // The picture on screen was drawn for the current view and rotation.
+  Screen screen{shownGray_ ? shown_[0] : nullptr, shown_[1], cfg_.rotate};
+  battery(screen, cfg_.view, level);
+  drawnBattery_ = level;
+  dirty_ = true;
 }
 
 void AstroActivity::apply(uint32_t now) {
@@ -332,6 +359,7 @@ void AstroActivity::closeMenu(uint32_t now) {
 void AstroActivity::tap(int x, int y, uint32_t now) {
   if (fatal_) return;
   touched_ = now;
+  ui_.battery = charge();
   if (ui_.page != Page::Settings) {
     ui_.menu = cfg_;
     ui_.page = Page::Settings;
@@ -413,6 +441,7 @@ void AstroActivity::loop() {
     join(now);
     collect(now);
     schedule(now);
+    refreshBattery(now);
   }
   publish();
 }
@@ -439,7 +468,7 @@ void AstroActivity::render(RenderLock&&) {
   }
   Screen screen{nullptr, frame, paint_.flipped};
   if (paint_.page == Page::Settings) {
-    touchMenu(screen, paint_.menu);
+    touchMenu(screen, paint_.menu, paint_.battery);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
   } else {
     astro::notice(screen, paint_.title, paint_.detail, paint_.hint);

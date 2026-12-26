@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
   }
   if (!strcmp(argv[3], "touch")) {
     setUrl(cfg, "http://camera.example:8083");
-    touchMenu(screen, cfg);
+    touchMenu(screen, cfg, 87);
     return !save(argv[4]);
   }
   if (!strcmp(argv[3], "error")) {
@@ -75,5 +75,8 @@ int main(int argc, char** argv) {
          workspaceBytes(), imageKey);
   if (status != Decode::Ok) return 1;
   if (cfg.view == View::Stats) caption(screen, frame);
+#if defined(ASTRO_X4PRO)
+  battery(screen, cfg.view, 87);
+#endif
   return !save(argv[4]);
 }

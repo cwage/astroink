@@ -76,12 +76,15 @@ struct Box {
 };
 Box photoBox(int width, int height, View view);
 void caption(Screen& screen, const Frame& frame);
+// The reader's own charge in percent, or negative when it cannot say. Drawn
+// over a finished picture, and again later when only the charge has changed.
+void battery(Screen& screen, View view, int percent);
 void notice(Screen& screen, const char* title, const char* detail, const char* hint);
 void menu(Screen& screen, const Settings& config, bool paused);
 
 // Settings for a touch panel. Taps use the same unrotated coordinates as pixel().
 enum class Touch : uint8_t { None, Shorter, Longer, PreviousView, NextView, Flip, Leave, Apply };
-void touchMenu(Screen& screen, const Settings& config);
+void touchMenu(Screen& screen, const Settings& config, int battery = -1);
 Touch touchAt(int x, int y);
 
 using Read = bool (*)(void* context, uint8_t* data, size_t bytes);
